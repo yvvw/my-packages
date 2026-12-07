@@ -32,3 +32,6 @@ archives:
 
 snapshot:
   version_template: "{{ .ShortCommit }}"
+
+checksum:
+  name_template: "checksums.txt"
