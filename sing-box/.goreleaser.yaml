@@ -39,3 +39,9 @@ archives:
       {{- if .Arm }}v{{ .Arm }}{{ end -}}
       {{- if and .Amd64 (ne .Amd64 "v1") }}{{ .Amd64 }}{{ end -}}
     wrap_in_directory: true
+
+snapshot:
+  version_template: "{{ .Version }}-{{ .ShortCommit }}"
+
+checksum:
+  name_template: "checksums.txt"

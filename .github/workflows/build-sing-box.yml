@@ -13,31 +13,39 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-sing-box-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   main:
+    name: Build and Release
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
-      - uses: actions/checkout@main
+      - name: Checkout upstream sing-box
+        uses: actions/checkout@v7
         with:
           repository: "SagerNet/sing-box"
           ref: "${{ inputs.ref }}"
 
-      - uses: actions/checkout@main
+      - name: Checkout patch files
+        uses: actions/checkout@v7
         with:
           path: build_repo
           sparse-checkout: sing-box
 
-      - id: go-version
-        run: |
-          echo "go-version=$(grep -m 1 -oP 'go-version:\s*\K[0-9.]+' .github/workflows/build.yml)" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/setup-go@main
+      - name: Setup Go
+        uses: actions/setup-go@v7
         with:
-          go-version: ${{ steps.go-version.outputs.go-version }}
+          go-version-file: go.mod
 
-      - run: |
-          git tag ${{ inputs.version }} -f
+      - name: Apply patches and prepare build
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          git tag "$VERSION" -f
 
           cp build_repo/sing-box/.goreleaser.yaml . \
             && rm -rf build_repo/sing-box/patch/experimental/*/go.{mod,sum} \
@@ -45,20 +53,31 @@ jobs:
             && rm -rf build_repo
           go mod tidy
 
-      - uses: goreleaser/goreleaser-action@master
+      - name: Verify patch packages
+        run: |
+          go vet ./experimental/tools_generate/... ./experimental/tools_upgrade/...
+          go test ./experimental/tools_upgrade/...
+
+      - name: Build with GoReleaser
+        uses: goreleaser/goreleaser-action@v7
         with:
+          version: "~> v2"
           args: release --snapshot --clean
 
-      - uses: dev-drprasad/delete-older-releases@v0.3.4
+      - name: Delete existing release and tag
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          keep_latest: 0
-          delete_tags: true
-          delete_tag_pattern: sing-box
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete sing-box --cleanup-tag --yes || true
+          gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/sing-box" 2>/dev/null || true
 
-      - uses: softprops/action-gh-release@v2
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
         with:
           name: sing-box
           tag_name: sing-box
-          files: dist/*.{tar.gz,zip}
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt

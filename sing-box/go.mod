@@ -1,6 +1,6 @@
 module github.com/yvvw/my-packages/sing-box-custom-tools
 
-go 1.26.8
+go 1.27
 
 replace github.com/sagernet/sing-box/experimental/tools_generate => ./patch/experimental/tools_generate
 
