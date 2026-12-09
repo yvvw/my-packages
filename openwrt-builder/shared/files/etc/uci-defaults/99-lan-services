@@ -1,0 +1,65 @@
+#!/bin/sh
+
+[ -f "/etc/.upgrade" ] && exit 0
+
+domain_suffix="<M_HOME_DOMAIN_SUFFIX>"
+
+if [ -f "/etc/nginx/conf.d/${domain_suffix}.crt" ] && [ -f "/etc/nginx/conf.d/${domain_suffix}.key" ]; then
+    cert_name="${domain_suffix}"
+else
+    cert_name="_lan"
+fi
+
+params="/etc/nginx/proxy_params.inc"
+list_file="/etc/nginx/lan_services.list"
+lan_conf="/etc/nginx/conf.d/lan_services.conf"
+
+cat <<EOF >"$lan_conf"
+map \$http_upgrade \$connection_upgrade {
+    default upgrade;
+    ''      '';
+}
+
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+
+    server_name openwrt.${domain_suffix};
+
+    ssl_certificate     /etc/nginx/conf.d/${cert_name}.crt;
+    ssl_certificate_key /etc/nginx/conf.d/${cert_name}.key;
+
+    include conf.d/*.locations;
+}
+
+EOF
+
+if [ -f "$list_file" ]; then
+    while IFS="," read -r domain endpoint || [ -n "$domain" ]; do
+        case "$domain" in
+            ""|\#*) continue ;;
+        esac
+        [ -z "$endpoint" ] && continue
+        cat <<EOF >>"$lan_conf"
+server {
+    listen 80;
+    listen [::]:80;
+    listen 443 ssl;
+    listen [::]:443 ssl;
+
+    server_name ${domain};
+
+    ssl_certificate     /etc/nginx/conf.d/${cert_name}.crt;
+    ssl_certificate_key /etc/nginx/conf.d/${cert_name}.key;
+
+    location / {
+        proxy_pass ${endpoint};
+        include "${params}";
+    }
+}
+
+EOF
+    done <"$list_file"
+fi
+
+exit 0

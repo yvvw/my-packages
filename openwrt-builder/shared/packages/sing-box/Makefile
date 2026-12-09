@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=sing-box
-PKG_VERSION:=1.13.0
+PKG_VERSION:=1.15.0
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -20,7 +20,6 @@ endef
 define Package/$(PKG_NAME)/install
 	$(INSTALL_DIR) $(1)/usr/bin
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/sing-box $(1)/usr/bin/sing-box
-	$(INSTALL_BIN) ./files/upgrade-sing-box $(1)/usr/bin/upgrade-sing-box
 	$(INSTALL_DIR) $(1)/etc/init.d/
 	$(INSTALL_BIN) ./files/sing-box.init $(1)/etc/init.d/sing-box
 	$(INSTALL_DIR) $(1)/etc/config/

@@ -2,8 +2,13 @@
 
 [ -f "/etc/.upgrade" ] && exit 0
 
-if [ ! -z "<M_PASSWORD>" ]; then
-	echo -e "<M_PASSWORD>\n<M_PASSWORD>" | passwd
+PASS="$(cat <<'EOF'
+<M_PASSWORD>
+EOF
+)"
+
+if [ -n "$PASS" ]; then
+	printf '%s\n%s\n' "$PASS" "$PASS" | passwd
 fi
 
 exit 0

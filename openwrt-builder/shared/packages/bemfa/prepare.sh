@@ -25,5 +25,6 @@ download_url=$(
 		grep "bemfa" |
 		grep -m 1 "linux-${my_arch}"
 )
-wget -q --show-progress -O "bemfa.tar.gz" $download_url && tar -xzf "bemfa.tar.gz" && rm "bemfa.tar.gz"
+[ -n "$download_url" ] || { echo "Failed to resolve download URL"; exit 1; }
+wget -q --show-progress -O "bemfa.tar.gz" "$download_url" && tar -xzf "bemfa.tar.gz" && rm "bemfa.tar.gz"
 mv bemfa-*/bemfa . && rm -rf bemfa-* && chmod +x bemfa

@@ -8,7 +8,7 @@ uci -q batch <<EOF
     commit network
 EOF
 
-if [ "<M_WAN_PROTO>" == "pppoe" ]; then
+if [ "<M_WAN_PROTO>" = "pppoe" ]; then
     uci -q batch <<EOF
     set network.wan.proto="pppoe"
     set network.wan.username="<M_WAN_PPPOE_USER>"
@@ -16,7 +16,5 @@ if [ "<M_WAN_PROTO>" == "pppoe" ]; then
     commit network
 EOF
 fi
-
-/etc/init.d/wizard reconfig
 
 exit 0

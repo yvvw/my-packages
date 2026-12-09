@@ -25,5 +25,6 @@ download_url=$(
 		grep "sing-box" |
 		grep -m 1 "linux-${my_arch}"
 )
-wget -q --show-progress -O "sing-box.tar.gz" $download_url && tar -xzf "sing-box.tar.gz" && rm "sing-box.tar.gz"
+[ -n "$download_url" ] || { echo "Failed to resolve download URL"; exit 1; }
+wget -q --show-progress -O "sing-box.tar.gz" "$download_url" && tar -xzf "sing-box.tar.gz" && rm "sing-box.tar.gz"
 mv sing-box-*/sing-box . && rm -rf sing-box-* && chmod +x sing-box
