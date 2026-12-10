@@ -1,5 +1,0 @@
-__pycache__/
-*.pyc
-*.pyo
-.pc/
-targets/*/settings.local.toml
