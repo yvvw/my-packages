@@ -67,9 +67,20 @@ jobs:
       - name: Delete existing release and tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: sing-box
         run: |
-          gh release delete sing-box --cleanup-tag --yes || true
-          gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/sing-box" 2>/dev/null || true
+          release_ids=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"${RELEASE_TAG}\" or .name == \"${RELEASE_TAG}\") | .id")
+
+          for id in $release_ids; do
+            echo "Deleting release ${id} (and its assets)..."
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${id}"
+          done
+
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
+            echo "Deleting tag ${RELEASE_TAG}..."
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${RELEASE_TAG}"
+          fi
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
