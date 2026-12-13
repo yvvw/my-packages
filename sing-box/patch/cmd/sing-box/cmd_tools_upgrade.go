@@ -3,37 +3,38 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 
 	C "github.com/sagernet/sing-box/constant"
-	"github.com/sagernet/sing-box/experimental/tools_upgrade"
+	"github.com/sagernet/sing-box/experimental/selfupgrade"
 	"github.com/spf13/cobra"
 )
 
-var upgradeOptions tools_upgrade.Options
+var upgradeOptions selfupgrade.Options
 
 var commandToolsUpgrade = &cobra.Command{
 	Use:                   "upgrade [-f] [-R <repo>]",
 	Short:                 "Upgrade sing-box to latest version",
 	DisableFlagsInUseLine: true,
-	Run:                   runUpgradeCmd,
+	Run:                   runToolsUpgrade,
 }
 
 func init() {
 	flags := commandToolsUpgrade.Flags()
 	flags.BoolVarP(&upgradeOptions.Force, "force", "f", false, "force upgrade even if version is latest")
-	flags.StringVarP(&upgradeOptions.Repo, "repo", "R", "yvvw/my-packages", "GitHub repository to check releases from")
+	flags.StringVarP(&upgradeOptions.Repo, "repo", "R", selfupgrade.DefaultRepo, "GitHub repository to check releases from")
 
 	commandTools.AddCommand(commandToolsUpgrade)
 }
 
-func runUpgradeCmd(cmd *cobra.Command, args []string) {
+func runToolsUpgrade(_ *cobra.Command, _ []string) {
 	opts := upgradeOptions
 	if opts.CurrentVersion == "" {
 		opts.CurrentVersion = C.Version
 	}
-	if err := tools_upgrade.Upgrade(opts); err != nil {
+	if err := selfupgrade.Run(context.Background(), opts); err != nil {
 		fmt.Fprintf(os.Stderr, "upgrade error: %v\n", err)
 		os.Exit(1)
 	}

@@ -1,0 +1,77 @@
+{
+  "dns": {
+    "rules": [
+{{- if or .Direct.Domains .Direct.DomainSuffixes }}
+      {
+        "action": "route",
+{{- with .Direct.Domains }}
+        "domain": {{json .}},
+{{- end }}
+{{- with .Direct.DomainSuffixes }}
+        "domain_suffix": {{json .}},
+{{- end }}
+        "server": "dns-direct"
+      },
+{{- end }}
+{{- range .DNSRules }}
+      {{json .}},
+{{- end }}
+      { "action": "route", "server": "dns-proxy", "rule_set": "geosite-proxy" }
+    ]
+  },
+  "route": {
+    "rules": [
+{{- with .Direct.IPCIDRs }}
+      { "ip_cidr": {{json .}}, "action": "bypass", "outbound": "out-direct" },
+{{- end }}
+{{- with .Proxy.IPCIDRs }}
+      { "ip_cidr": {{json .}}, "action": "route", "outbound": "out-proxy" },
+{{- end }}
+{{- with .Block.Domains }}
+      { "domain": {{json .}}, "action": "reject" },
+{{- end }}
+{{- range .RouteRules }}
+      {{json .}},
+{{- end }}
+      { "action": "route", "outbound": "out-proxy", "rule_set": "geosite-proxy" }
+    ],
+    "rule_set": [
+{{- range .RuleSets }}
+      {{json .}},
+{{- end }}
+      { "tag": "anti-ad", "url": "https://anti-ad.net/anti-ad-sing-box.srs", "type": "remote", "format": "binary" }
+    ]
+  },
+  "outbounds": [
+    {
+      "tag": "out-proxy",
+      "type": "selector",
+      "default": {{json .Selector.Default}},
+      "outbounds": {{json .Selector.Outbounds}}
+    },
+{{- with .URLTest }}
+    {
+      "tag": {{json .Tag}},
+      "type": "urltest",
+      "outbounds": {{json .Outbounds}}
+    },
+{{- end }}
+{{- range .Groups }}
+    {
+      "tag": {{json .Tag}},
+      "type": "selector",
+      "default": {{json .Default}},
+      "outbounds": {{json .Outbounds}}
+    },
+{{- end }}
+{{- range .Nodes }}
+    {{json .}},
+{{- end }}
+    { "tag": "out-direct", "type": "direct" }
+  ],
+  "experimental": {
+    "clash_api": {
+      "external_controller": "{{.Gateway}}:{{.ClashAPIPort}}"
+    }
+  }
+}

@@ -1,0 +1,66 @@
+template = "config.template"
+output = "out.json"
+gateway = "192.168.1.1"
+clash_api_port = 9090
+
+[outbounds]
+default = "clash"
+urltest = ["clash-hk-1", "box-node-1"]
+
+[[subscriptions]]
+name = "clash"
+default = "hk-1"
+keywords = ["hk"]
+domain_resolver = "dns-direct"
+content = """
+proxies:
+  - name: hk-1
+    type: ss
+    server: ss.example.com
+    port: 8388
+    cipher: aes-128-gcm
+    password: secret
+    plugin: obfs
+    plugin-opts:
+      mode: tls
+      host: obfs.example.com
+    udp: true
+  - name: us-skip
+    type: socks5
+    server: us.example.com
+    port: 1080
+"""
+
+[[subscriptions]]
+name = "box"
+content = '{"outbounds":[{"type":"shadowsocks","tag":"node-1","server":"box.example.com","server_port":8388,"method":"aes-256-gcm","password":"bpwd"}]}'
+
+[direct]
+include_servers = true
+domain = ["apple.com"]
+domain_suffix = ["icloud.com"]
+ip_cidr = ["127.0.0.1/32"]
+rule_set = ["direct-rs"]
+
+[proxy]
+domain = ["google.com"]
+domain_suffix = ["youtube.com"]
+ip_cidr = ["8.8.8.8/32"]
+rule_set = ["proxy-rs"]
+
+[block]
+domain = ["ads.example.com"]
+rule_set = ["anti-ad"]
+
+[[dns_rules]]
+server = "dns-direct"
+domain_suffix = ["baidu.com"]
+
+[[route_rules]]
+outbound = "out-direct"
+domain_suffix = ["baidu.com"]
+
+[[rule_sets]]
+tag = "custom-rs"
+url = "https://example.com/custom.srs"
+http_client = "client-ruleset"

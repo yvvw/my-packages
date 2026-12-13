@@ -1,0 +1,60 @@
+{
+  "dns": {
+    "rules": [
+      {
+        "action": "route",
+        "domain": ["apple.com","ss.example.com","box.example.com"],
+        "domain_suffix": ["icloud.com"],
+        "server": "dns-direct"
+      },
+      {"server":"dns-direct","domain_suffix":["baidu.com"]},
+      { "action": "route", "server": "dns-proxy", "rule_set": "geosite-proxy" }
+    ]
+  },
+  "route": {
+    "rules": [
+      { "ip_cidr": ["127.0.0.1/32"], "action": "bypass", "outbound": "out-direct" },
+      { "ip_cidr": ["8.8.8.8/32"], "action": "route", "outbound": "out-proxy" },
+      { "domain": ["ads.example.com"], "action": "reject" },
+      {"domain_suffix":["baidu.com"],"action":"route","outbound":"out-direct"},
+      { "action": "route", "outbound": "out-proxy", "rule_set": "geosite-proxy" }
+    ],
+    "rule_set": [
+      {"tag":"custom-rs","url":"https://example.com/custom.srs","type":"remote","format":"binary","http_client":"client-ruleset"},
+      { "tag": "anti-ad", "url": "https://anti-ad.net/anti-ad-sing-box.srs", "type": "remote", "format": "binary" }
+    ]
+  },
+  "outbounds": [
+    {
+      "tag": "out-proxy",
+      "type": "selector",
+      "default": "out-clash",
+      "outbounds": ["out-proxy-auto","out-clash","out-box"]
+    },
+    {
+      "tag": "out-proxy-auto",
+      "type": "urltest",
+      "outbounds": ["clash-hk-1","box-node-1"]
+    },
+    {
+      "tag": "out-clash",
+      "type": "selector",
+      "default": "clash-hk-1",
+      "outbounds": ["clash-hk-1"]
+    },
+    {
+      "tag": "out-box",
+      "type": "selector",
+      "default": "box-node-1",
+      "outbounds": ["box-node-1"]
+    },
+    {"type":"shadowsocks","tag":"clash-hk-1","domain_resolver":"dns-direct","server":"ss.example.com","server_port":8388,"method":"aes-128-gcm","password":"secret","plugin":"obfs-local","plugin_opts":"obfs=tls;obfs-host=obfs.example.com"},
+    {"type":"shadowsocks","tag":"box-node-1","server":"box.example.com","server_port":8388,"method":"aes-256-gcm","password":"bpwd"},
+    { "tag": "out-direct", "type": "direct" }
+  ],
+  "experimental": {
+    "clash_api": {
+      "external_controller": "192.168.1.1:9090"
+    }
+  }
+}
