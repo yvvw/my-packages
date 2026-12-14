@@ -11,7 +11,6 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-// Config describes a sing-box configuration generation file.
 type Config struct {
 	Template      string         `toml:"template"`
 	Output        string         `toml:"output"`
@@ -29,13 +28,11 @@ type Config struct {
 	baseDir string
 }
 
-// OutboundConfig configures top-level outbound groups.
 type OutboundConfig struct {
 	Default string   `toml:"default"`
 	URLTest []string `toml:"urltest"`
 }
 
-// Subscription defines a single subscription source and its per-group overrides.
 type Subscription struct {
 	Name           string   `toml:"name"`
 	URL            string   `toml:"url"`
@@ -46,26 +43,22 @@ type Subscription struct {
 	DomainResolver string   `toml:"domain_resolver"`
 }
 
-// DomainRules holds domain and rule-set matching criteria.
 type DomainRules struct {
 	Domain       []string `toml:"domain"`
 	DomainSuffix []string `toml:"domain_suffix"`
 	RuleSet      []string `toml:"rule_set"`
 }
 
-// AddressRules extends DomainRules with IP CIDR matching.
 type AddressRules struct {
 	DomainRules
 	IPCIDR []string `toml:"ip_cidr"`
 }
 
-// DirectRules extends AddressRules with server-address inclusion.
 type DirectRules struct {
 	AddressRules
 	IncludeServers bool `toml:"include_servers"`
 }
 
-// DNSRule represents a custom sing-box DNS rule rendered into the template.
 type DNSRule struct {
 	Server       string   `toml:"server" json:"server"`
 	Domain       []string `toml:"domain" json:"domain,omitempty"`
@@ -73,7 +66,6 @@ type DNSRule struct {
 	RuleSet      []string `toml:"rule_set" json:"rule_set,omitempty"`
 }
 
-// RouteRule represents a custom sing-box route rule rendered into the template.
 type RouteRule struct {
 	Domain       []string `toml:"domain" json:"domain,omitempty"`
 	DomainSuffix []string `toml:"domain_suffix" json:"domain_suffix,omitempty"`
@@ -83,7 +75,6 @@ type RouteRule struct {
 	Outbound     string   `toml:"outbound" json:"outbound"`
 }
 
-// RuleSet represents a remote binary rule-set entry rendered into the template.
 type RuleSet struct {
 	Tag            string `toml:"tag" json:"tag"`
 	URL            string `toml:"url" json:"url"`
@@ -93,7 +84,6 @@ type RuleSet struct {
 	DownloadDetour string `toml:"download_detour" json:"download_detour,omitempty"`
 }
 
-// Load reads, parses, applies defaults to, and validates the TOML config at path.
 func Load(path string) (*Config, error) {
 	absPath, err := filepath.Abs(path)
 	if err != nil {
@@ -106,7 +96,6 @@ func Load(path string) (*Config, error) {
 	return Parse(data, filepath.Dir(absPath))
 }
 
-// Parse decodes TOML config bytes, using baseDir for relative path resolution.
 func Parse(data []byte, baseDir string) (*Config, error) {
 	var cfg Config
 	md, err := toml.Decode(string(data), &cfg)

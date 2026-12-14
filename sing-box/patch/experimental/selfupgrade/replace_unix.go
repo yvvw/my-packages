@@ -22,25 +22,18 @@ func printRestartHint(out io.Writer) {
 }
 
 func replaceBinary(tmpPath, targetPath string) error {
-	// Linux / Unix daemon replacement handling:
-	// A running process/daemon holds an active reference to the executable's inode.
-	// 1. Direct write/truncate to targetPath fails with ETXTBSY ("text file busy").
-	// 2. os.Rename(tmpPath, targetPath) does NOT open targetPath for writing;
-	//    it atomically replaces the directory entry (dentry) directly in the VFS.
-	//    The running daemon continues execution from its unlinked inode until restarted.
+	// Atomic rename avoids ETXTBSY on a running binary; if it fails (e.g. cross-fs
+	// or overlayfs), unlink first so the fallback writes to a new inode.
 	if err := os.Rename(tmpPath, targetPath); err == nil {
 		return nil
 	}
 
-	// If atomic rename fails (e.g. cross-filesystem boundary or specific overlayfs limitations):
-	// Explicitly unlink targetPath first. On Linux, unlinking a running binary always succeeds.
 	_ = os.Remove(targetPath)
 
 	if err := os.Rename(tmpPath, targetPath); err == nil {
 		return nil
 	}
 
-	// Fallback to copy into newly created inode (since old was unlinked, no ETXTBSY).
 	return copyFile(tmpPath, targetPath, 0o755)
 }
 

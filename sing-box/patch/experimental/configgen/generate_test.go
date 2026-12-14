@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"os"
 	"path/filepath"
@@ -48,4 +49,46 @@ func TestGenerate_Golden(t *testing.T) {
 
 func normalizeNewlines(b []byte) []byte {
 	return bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
+}
+
+func TestGenerateFile_OutputRelativeToWorkingDir(t *testing.T) {
+	workDir := t.TempDir()
+	cfgDir := filepath.Join(workDir, "sfx")
+
+	writeTestFile(t, filepath.Join(cfgDir, "config.template"), `{"outbounds":[{{range $i, $n := .Nodes}}{{if $i}},{{end}}{{json $n}}{{end}}]}`)
+	writeTestFile(t, filepath.Join(cfgDir, "config.toml"), `template = "config.template"
+output = "generated.json"
+
+[[subscriptions]]
+name = "sub1"
+content = '{"outbounds":[{"type":"shadowsocks","tag":"n1","server":"s.example.com","server_port":8388,"method":"aes-128-gcm","password":"p"}]}'
+`)
+
+	t.Chdir(workDir)
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+
+	outPath, err := GenerateFile(context.Background(), filepath.Join("sfx", "config.toml"))
+	if err != nil {
+		t.Fatalf("GenerateFile failed: %v", err)
+	}
+
+	wantPath := filepath.Join(wd, "generated.json")
+	if outPath != wantPath {
+		t.Fatalf("outPath = %q, want %q", outPath, wantPath)
+	}
+
+	gotBytes, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatalf("read generated output: %v", err)
+	}
+	if !json.Valid(gotBytes) {
+		t.Fatalf("generated output is not valid JSON:\n%s", string(gotBytes))
+	}
+
+	if _, err := os.Stat(filepath.Join(cfgDir, "generated.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unexpected file in config directory: err=%v", err)
+	}
 }

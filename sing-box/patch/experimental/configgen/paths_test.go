@@ -139,12 +139,45 @@ func TestReadInput_RelativeBaseDirViaChdir(t *testing.T) {
 }
 
 func TestOutputPath(t *testing.T) {
-	base := filepath.Join(t.TempDir(), "cfg")
-	if got := outputPath(base, "out.json"); got != filepath.Join(base, "out.json") {
-		t.Fatalf("relative outputPath = %q, want %q", got, filepath.Join(base, "out.json"))
+	workDir := t.TempDir()
+	t.Chdir(workDir)
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
 	}
+
+	got, err := outputPath("out.json")
+	if err != nil {
+		t.Fatalf("outputPath(out.json) error: %v", err)
+	}
+	if want := filepath.Join(wd, "out.json"); got != want {
+		t.Fatalf("relative outputPath = %q, want %q", got, want)
+	}
+
+	nested := filepath.Join("dist", "out.json")
+	got, err = outputPath(nested)
+	if err != nil {
+		t.Fatalf("outputPath(%q) error: %v", nested, err)
+	}
+	if want := filepath.Join(wd, nested); got != want {
+		t.Fatalf("nested relative outputPath = %q, want %q", got, want)
+	}
+
 	abs := filepath.Join(t.TempDir(), "abs.json")
-	if got := outputPath(base, abs); got != abs {
+	got, err = outputPath(abs)
+	if err != nil {
+		t.Fatalf("outputPath(%q) error: %v", abs, err)
+	}
+	if got != abs {
 		t.Fatalf("absolute outputPath = %q, want %q", got, abs)
+	}
+
+	rootPrefixed := string(os.PathSeparator) + "out.json"
+	got, err = outputPath(rootPrefixed)
+	if err != nil {
+		t.Fatalf("outputPath(%q) error: %v", rootPrefixed, err)
+	}
+	if got != rootPrefixed {
+		t.Fatalf("root-prefixed outputPath = %q, want %q", got, rootPrefixed)
 	}
 }

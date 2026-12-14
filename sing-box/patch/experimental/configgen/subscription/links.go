@@ -75,13 +75,12 @@ func parseShadowsocksLink(link string) (option.Outbound, error) {
 		if err != nil {
 			return option.Outbound{}, fmt.Errorf("bad user info: %w", err)
 		}
-		// SplitN preserves ':' characters inside the password.
-		parts := strings.SplitN(userInfo, ":", 2)
-		if len(parts) != 2 {
+		method, password, ok := strings.Cut(userInfo, ":")
+		if !ok {
 			return option.Outbound{}, errors.New("bad user info")
 		}
-		opts.Method = parts[0]
-		opts.Password = parts[1]
+		opts.Method = method
+		opts.Password = password
 	}
 
 	pluginName, pluginOpts, _ := strings.Cut(u.Query().Get("plugin"), ";")

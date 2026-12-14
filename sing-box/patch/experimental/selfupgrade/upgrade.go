@@ -10,14 +10,12 @@ import (
 )
 
 const (
-	// DefaultRepo is the default GitHub repository hosting custom sing-box releases.
 	DefaultRepo = "yvvw/my-packages"
 
 	releaseTag         = "sing-box"
 	checksumsAssetName = "checksums.txt"
 )
 
-// Options configures a sing-box self-upgrade run.
 type Options struct {
 	Repo           string
 	CurrentVersion string
@@ -25,7 +23,6 @@ type Options struct {
 	Out            io.Writer
 }
 
-// Run checks for a newer sing-box build and replaces the running binary if needed.
 func Run(ctx context.Context, opts Options) error {
 	return run(ctx, opts, defaultReleaseClient(), runtime.GOOS, runtime.GOARCH, "")
 }

@@ -13,7 +13,6 @@ type parser struct {
 	parse func(ctx context.Context, content []byte) ([]option.Outbound, error)
 }
 
-// Order matters: YAML is a superset of JSON, so sing-box JSON must be tried before Clash.
 var parsers = []parser{
 	{name: "sing-box", parse: parseSingBox},
 	{name: "clash", parse: parseClash},
@@ -21,7 +20,6 @@ var parsers = []parser{
 	{name: "links", parse: parseLinks},
 }
 
-// Parse detects the subscription format of content and converts it to sing-box outbounds.
 func Parse(ctx context.Context, content []byte) ([]option.Outbound, error) {
 	var errs []error
 	for _, p := range parsers {

@@ -18,8 +18,6 @@ const (
 	userAgent    = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36"
 )
 
-// fetchSubscriptions loads and parses all subscriptions concurrently.
-// Result index i corresponds to cfg.Subscriptions[i].
 func fetchSubscriptions(ctx context.Context, cfg *Config, client *http.Client) ([][]option.Outbound, error) {
 	if client == nil {
 		client = &http.Client{Timeout: fetchTimeout}

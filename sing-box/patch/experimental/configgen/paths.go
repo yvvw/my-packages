@@ -2,6 +2,7 @@ package configgen
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -10,9 +11,6 @@ func isRootedPath(name string) bool {
 	return filepath.IsAbs(name) || (len(name) > 0 && os.IsPathSeparator(name[0]))
 }
 
-// readInput reads a template or subscription file.
-// Rooted paths are read as-is without fallback. Relative paths are looked up
-// in baseDir first, then in baseDir's immediate parent directory.
 func readInput(baseDir, name string) ([]byte, error) {
 	if isRootedPath(name) {
 		return os.ReadFile(name)
@@ -45,10 +43,13 @@ func readInput(baseDir, name string) ([]byte, error) {
 	return content, nil
 }
 
-// outputPath resolves name against baseDir unless name is rooted.
-func outputPath(baseDir, name string) string {
+func outputPath(name string) (string, error) {
 	if isRootedPath(name) {
-		return name
+		return name, nil
 	}
-	return filepath.Join(baseDir, name)
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("resolve working directory: %w", err)
+	}
+	return filepath.Join(wd, name), nil
 }

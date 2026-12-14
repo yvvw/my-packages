@@ -67,7 +67,6 @@ func ipFromInterface(iface string) (*net.UDPAddr, error) {
 		err = fmt.Errorf("no address associated with interface %s", iface)
 	}
 
-	// Validate that one of the addrs is a valid network IP address.
 	for _, addr := range addrs {
 		switch ip := addr.(type) {
 		case *net.IPNet:

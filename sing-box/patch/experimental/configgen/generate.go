@@ -6,7 +6,6 @@ import (
 	"os"
 )
 
-// Generate renders the sing-box configuration described by cfg.
 func Generate(ctx context.Context, cfg *Config) ([]byte, error) {
 	return generate(ctx, cfg, nil)
 }
@@ -30,8 +29,6 @@ func generate(ctx context.Context, cfg *Config, client *http.Client) ([]byte, er
 	return renderTemplate(tmpl, newTemplateData(cfg, outbounds))
 }
 
-// GenerateFile loads the TOML config at configPath, generates the sing-box
-// configuration, writes it to the configured output path, and returns that path.
 func GenerateFile(ctx context.Context, configPath string) (string, error) {
 	cfg, err := Load(configPath)
 	if err != nil {
@@ -43,7 +40,10 @@ func GenerateFile(ctx context.Context, configPath string) (string, error) {
 		return "", err
 	}
 
-	outPath := outputPath(cfg.baseDir, cfg.Output)
+	outPath, err := outputPath(cfg.Output)
+	if err != nil {
+		return "", err
+	}
 	if err := os.WriteFile(outPath, rendered, 0o644); err != nil {
 		return "", err
 	}

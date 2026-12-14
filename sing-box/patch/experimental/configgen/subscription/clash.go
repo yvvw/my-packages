@@ -18,8 +18,7 @@ type clashConfig struct {
 	Proxies []clashProxy `yaml:"proxies"`
 }
 
-// clashConverter converts one Clash proxy entry. ok=false indicates the proxy should be skipped.
-type clashConverter func(p clashProxy) (outboundType string, options any, ok bool)
+type clashConverter func(p clashProxy) (outboundType string, options any, keep bool)
 
 var clashConverters = map[string]clashConverter{
 	"anytls":       convertClashAnyTLS,
@@ -238,7 +237,6 @@ var shadowsocksPluginMappings = map[string][]pluginOptMapping{
 	},
 }
 
-// buildShadowsocksPluginOpts formats plugin options in deterministic key order.
 func buildShadowsocksPluginOpts(plugin string, opts clashProxy) string {
 	mappings, ok := shadowsocksPluginMappings[plugin]
 	if !ok || len(opts) == 0 {
