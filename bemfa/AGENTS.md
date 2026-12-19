@@ -7,4 +7,5 @@
 
 ## Verification
 
-- `go vet -C bemfa ./...` (the only check CI runs before releasing; also run `go test -C bemfa ./...` if tests are added).
+- `go vet -C bemfa ./...`
+- `go test -C bemfa ./...` (CI runs `go test -race ./...` on `ubuntu-latest` before releasing).
