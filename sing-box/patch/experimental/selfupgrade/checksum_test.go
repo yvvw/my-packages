@@ -42,9 +42,12 @@ func TestDownloadAndVerify(t *testing.T) {
 	sum := sha256.Sum256(payload)
 	wantHash := hex.EncodeToString(sum[:])
 
+	var gotAuth, gotAccept string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		gotAccept = r.Header.Get("Accept")
 		switch r.URL.Path {
-		case "/ok":
+		case "/ok", "/api/asset":
 			_, _ = w.Write(payload)
 		default:
 			http.Error(w, "missing", http.StatusNotFound)
@@ -52,7 +55,7 @@ func TestDownloadAndVerify(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	archivePath, cleanup, err := downloadAndVerify(context.Background(), srv.Client(), srv.URL+"/ok", wantHash)
+	archivePath, cleanup, err := downloadAndVerify(context.Background(), srv.Client(), &githubAsset{BrowserDownloadURL: srv.URL + "/ok"}, "", wantHash)
 	if err != nil {
 		t.Fatalf("downloadAndVerify failed: %v", err)
 	}
@@ -64,12 +67,25 @@ func TestDownloadAndVerify(t *testing.T) {
 	if _, err := os.Stat(archivePath); !os.IsNotExist(err) {
 		t.Fatalf("expected temp archive to be cleaned up")
 	}
+	if gotAuth != "" {
+		t.Fatalf("expected empty Authorization header for unauthenticated download, got %q", gotAuth)
+	}
 
-	if _, _, err := downloadAndVerify(context.Background(), srv.Client(), srv.URL+"/ok", strings.Repeat("0", 64)); err == nil || !strings.Contains(err.Error(), "mismatch") {
+	authAsset := &githubAsset{URL: srv.URL + "/api/asset", BrowserDownloadURL: srv.URL + "/404"}
+	archivePath, cleanup, err = downloadAndVerify(context.Background(), srv.Client(), authAsset, "ghp_testtoken", wantHash)
+	if err != nil {
+		t.Fatalf("authenticated downloadAndVerify failed: %v", err)
+	}
+	cleanup()
+	if gotAuth != "Bearer ghp_testtoken" || gotAccept != "application/octet-stream" {
+		t.Fatalf("unexpected auth download headers: Authorization=%q Accept=%q", gotAuth, gotAccept)
+	}
+
+	if _, _, err := downloadAndVerify(context.Background(), srv.Client(), &githubAsset{BrowserDownloadURL: srv.URL + "/ok"}, "", strings.Repeat("0", 64)); err == nil || !strings.Contains(err.Error(), "mismatch") {
 		t.Fatalf("expected checksum mismatch error, got %v", err)
 	}
 
-	if _, _, err := downloadAndVerify(context.Background(), srv.Client(), srv.URL+"/404", wantHash); err == nil || !strings.Contains(err.Error(), "404") {
+	if _, _, err := downloadAndVerify(context.Background(), srv.Client(), &githubAsset{BrowserDownloadURL: srv.URL + "/404"}, "", wantHash); err == nil || !strings.Contains(err.Error(), "404") {
 		t.Fatalf("expected 404 error, got %v", err)
 	}
 }

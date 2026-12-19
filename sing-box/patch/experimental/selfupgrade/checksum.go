@@ -16,11 +16,24 @@ import (
 
 const downloadTimeout = 10 * time.Minute
 
-func fetchChecksums(ctx context.Context, client *http.Client, downloadURL string) (map[string]string, error) {
+func newAssetDownloadRequest(ctx context.Context, asset *githubAsset, token string) (*http.Request, error) {
+	if token != "" && asset.URL != "" {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.URL, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Accept", "application/octet-stream")
+		return req, nil
+	}
+	return http.NewRequestWithContext(ctx, http.MethodGet, asset.BrowserDownloadURL, nil)
+}
+
+func fetchChecksums(ctx context.Context, client *http.Client, asset *githubAsset, token string) (map[string]string, error) {
 	reqCtx, cancel := context.WithTimeout(ctx, apiRequestTimeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, downloadURL, nil)
+	req, err := newAssetDownloadRequest(reqCtx, asset, token)
 	if err != nil {
 		return nil, err
 	}
@@ -63,11 +76,11 @@ func parseChecksums(r io.Reader) (map[string]string, error) {
 	return checksums, nil
 }
 
-func downloadAndVerify(ctx context.Context, client *http.Client, downloadURL, expectedSHA256 string) (string, func(), error) {
+func downloadAndVerify(ctx context.Context, client *http.Client, asset *githubAsset, token, expectedSHA256 string) (string, func(), error) {
 	reqCtx, cancel := context.WithTimeout(ctx, downloadTimeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, downloadURL, nil)
+	req, err := newAssetDownloadRequest(reqCtx, asset, token)
 	if err != nil {
 		return "", nil, err
 	}

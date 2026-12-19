@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 const (
@@ -18,9 +19,19 @@ const (
 
 type Options struct {
 	Repo           string
+	Token          string
 	CurrentVersion string
 	Force          bool
 	Out            io.Writer
+}
+
+func resolveToken(explicit string) string {
+	for _, candidate := range []string{explicit, os.Getenv("GITHUB_TOKEN")} {
+		if trimmed := strings.TrimSpace(candidate); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
 }
 
 func Run(ctx context.Context, opts Options) error {
@@ -30,6 +41,11 @@ func Run(ctx context.Context, opts Options) error {
 func run(ctx context.Context, opts Options, client *releaseClient, goos, goarch, targetOverride string) error {
 	if opts.Repo == "" {
 		opts.Repo = DefaultRepo
+	}
+	if token := resolveToken(opts.Token); token != "" {
+		c := *client
+		c.token = token
+		client = &c
 	}
 	out := opts.Out
 	if out == nil {
@@ -80,7 +96,7 @@ func run(ctx context.Context, opts Options, client *releaseClient, goos, goarch,
 	fmt.Fprintf(out, "Target binary: %s\n", targetPath)
 	fmt.Fprintf(out, "Downloading %s\n", asset.BrowserDownloadURL)
 
-	checksums, err := fetchChecksums(ctx, client.httpClient, checksumAsset.BrowserDownloadURL)
+	checksums, err := fetchChecksums(ctx, client.httpClient, checksumAsset, client.token)
 	if err != nil {
 		return err
 	}
@@ -89,7 +105,7 @@ func run(ctx context.Context, opts Options, client *releaseClient, goos, goarch,
 		return fmt.Errorf("checksum for %s not found in %s", asset.Name, checksumsAssetName)
 	}
 
-	archivePath, cleanupArchive, err := downloadAndVerify(ctx, client.httpClient, asset.BrowserDownloadURL, expectedHash)
+	archivePath, cleanupArchive, err := downloadAndVerify(ctx, client.httpClient, asset, client.token, expectedHash)
 	if err != nil {
 		return err
 	}

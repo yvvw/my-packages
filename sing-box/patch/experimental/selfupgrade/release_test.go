@@ -118,3 +118,49 @@ func TestFetchRelease(t *testing.T) {
 		t.Fatalf("expected 404 error, got %v", err)
 	}
 }
+
+func TestFetchRelease_AuthAndRateLimitHint(t *testing.T) {
+	var gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		switch r.URL.Path {
+		case "/repos/yvvw/my-packages/releases/tags/sing-box":
+			_ = json.NewEncoder(w).Encode(githubRelease{TagName: "sing-box"})
+		case "/repos/yvvw/limited/releases/tags/sing-box":
+			w.Header().Set("X-RateLimit-Remaining", "0")
+			http.Error(w, `{"message":"API rate limit exceeded"}`, http.StatusForbidden)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	unauthClient := &releaseClient{baseURL: srv.URL, httpClient: srv.Client()}
+	if _, err := unauthClient.fetchRelease(context.Background(), "yvvw/my-packages", "sing-box"); err != nil {
+		t.Fatalf("unauthenticated fetchRelease failed: %v", err)
+	}
+	if gotAuth != "" {
+		t.Fatalf("expected no Authorization header, got %q", gotAuth)
+	}
+
+	authClient := &releaseClient{baseURL: srv.URL, httpClient: srv.Client(), token: "ghp_secret"}
+	if _, err := authClient.fetchRelease(context.Background(), "yvvw/my-packages", "sing-box"); err != nil {
+		t.Fatalf("authenticated fetchRelease failed: %v", err)
+	}
+	if gotAuth != "Bearer ghp_secret" {
+		t.Fatalf("expected Bearer auth header, got %q", gotAuth)
+	}
+
+	_, err := unauthClient.fetchRelease(context.Background(), "yvvw/limited", "sing-box")
+	if err == nil || !strings.Contains(err.Error(), "--github-token") || !strings.Contains(err.Error(), "GITHUB_TOKEN") {
+		t.Fatalf("expected rate-limit hint in error, got %v", err)
+	}
+
+	_, err = authClient.fetchRelease(context.Background(), "yvvw/limited", "sing-box")
+	if err == nil {
+		t.Fatal("expected error for 403 response with token")
+	}
+	if strings.Contains(err.Error(), "hint:") {
+		t.Fatalf("did not expect token hint when token is already set, got %v", err)
+	}
+}

@@ -17,6 +17,7 @@ const (
 
 type githubAsset struct {
 	Name               string `json:"name"`
+	URL                string `json:"url"`
 	BrowserDownloadURL string `json:"browser_download_url"`
 	Size               int64  `json:"size"`
 }
@@ -29,6 +30,7 @@ type githubRelease struct {
 type releaseClient struct {
 	baseURL    string
 	httpClient *http.Client
+	token      string
 }
 
 func defaultReleaseClient() *releaseClient {
@@ -48,6 +50,9 @@ func (c *releaseClient) fetchRelease(ctx context.Context, repo, tag string) (*gi
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -57,7 +62,12 @@ func (c *releaseClient) fetchRelease(ctx context.Context, repo, tag string) (*gi
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return nil, fmt.Errorf("fetch release failed: HTTP %s (%s)", resp.Status, strings.TrimSpace(string(body)))
+		bodyText := strings.TrimSpace(string(body))
+		if (resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests) && c.token == "" &&
+			(resp.Header.Get("X-RateLimit-Remaining") == "0" || strings.Contains(strings.ToLower(bodyText), "rate limit")) {
+			return nil, fmt.Errorf("fetch release failed: HTTP %s (%s); hint: pass --github-token or set GITHUB_TOKEN", resp.Status, bodyText)
+		}
+		return nil, fmt.Errorf("fetch release failed: HTTP %s (%s)", resp.Status, bodyText)
 	}
 
 	var release githubRelease
