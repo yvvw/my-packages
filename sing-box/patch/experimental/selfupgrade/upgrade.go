@@ -22,6 +22,8 @@ type Options struct {
 	Token          string
 	CurrentVersion string
 	Force          bool
+	Alpha          bool
+	Beta           bool
 	Out            io.Writer
 }
 
@@ -69,14 +71,18 @@ func run(ctx context.Context, opts Options, client *releaseClient, goos, goarch,
 		return err
 	}
 
-	localVersion := opts.CurrentVersion
-	if localVersion == "" {
-		localVersion = "0"
+	shouldUpgrade, msg, err := evaluateUpgrade(opts.CurrentVersion, latestVersion, opts)
+	if err != nil {
+		return err
+	}
+	if !shouldUpgrade {
+		fmt.Fprintln(out, msg)
+		return nil
 	}
 
-	if !opts.Force && localVersion != "0" && localVersion == latestVersion {
-		fmt.Fprintf(out, "sing-box is already up to date (%s), skip.\n", localVersion)
-		return nil
+	localVersion := opts.CurrentVersion
+	if localVersion == "" {
+		localVersion = "unknown"
 	}
 
 	checksumAsset, err := findNamedAsset(rel, checksumsAssetName)

@@ -15,7 +15,7 @@ import (
 var upgradeOptions selfupgrade.Options
 
 var commandToolsUpgrade = &cobra.Command{
-	Use:                   "upgrade [-f] [-R <repo>] [--github-token <token>]",
+	Use:                   "upgrade [-f] [--alpha] [--beta] [-R <repo>] [--github-token <token>]",
 	Short:                 "Upgrade sing-box to latest version",
 	DisableFlagsInUseLine: true,
 	Run:                   runToolsUpgrade,
@@ -24,6 +24,8 @@ var commandToolsUpgrade = &cobra.Command{
 func init() {
 	flags := commandToolsUpgrade.Flags()
 	flags.BoolVarP(&upgradeOptions.Force, "force", "f", false, "force upgrade even if version is latest")
+	flags.BoolVar(&upgradeOptions.Alpha, "alpha", false, "allow upgrading to alpha (and beta/release) versions")
+	flags.BoolVar(&upgradeOptions.Beta, "beta", false, "allow upgrading to beta (and release) versions")
 	flags.StringVarP(&upgradeOptions.Repo, "repo", "R", selfupgrade.DefaultRepo, "GitHub repository to check releases from")
 	flags.StringVar(&upgradeOptions.Token, "github-token", "", "GitHub token for API authentication (env: GITHUB_TOKEN)")
 

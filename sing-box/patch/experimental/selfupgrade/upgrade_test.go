@@ -222,3 +222,176 @@ func TestRun_EndToEnd(t *testing.T) {
 		}
 	})
 }
+
+func TestRun_VersionAndChannelPolicy(t *testing.T) {
+	t.Setenv("GITHUB_TOKEN", "")
+
+	newPolicyServer := func(t *testing.T, version string) (*releaseClient, func()) {
+		t.Helper()
+		assetName := fmt.Sprintf("sing-box-%s-linux-amd64.tar.gz", version)
+		archiveBytes := buildTestTarGz(t, map[string]string{
+			fmt.Sprintf("sing-box-%s-linux-amd64/sing-box", version): "binary-" + version,
+		})
+		sum := sha256.Sum256(archiveBytes)
+		checksumBody := fmt.Sprintf("%s  %s\n", hex.EncodeToString(sum[:]), assetName)
+
+		var srv *httptest.Server
+		srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/repos/yvvw/my-packages/releases/tags/sing-box":
+				_ = json.NewEncoder(w).Encode(githubRelease{
+					TagName: "sing-box",
+					Assets: []githubAsset{
+						{Name: assetName, BrowserDownloadURL: srv.URL + "/download/" + assetName},
+						{Name: "checksums.txt", BrowserDownloadURL: srv.URL + "/download/checksums.txt"},
+					},
+				})
+			case "/download/" + assetName:
+				_, _ = w.Write(archiveBytes)
+			case "/download/checksums.txt":
+				_, _ = w.Write([]byte(checksumBody))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		return &releaseClient{baseURL: srv.URL, httpClient: srv.Client()}, srv.Close
+	}
+
+	writeOld := func(t *testing.T) string {
+		t.Helper()
+		target := filepath.Join(t.TempDir(), "sing-box")
+		if err := os.WriteFile(target, []byte("old"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return target
+	}
+
+	t.Run("skips downgrade and leaves binary untouched", func(t *testing.T) {
+		client, cleanup := newPolicyServer(t, "1.14.1")
+		defer cleanup()
+		target := writeOld(t)
+		var out bytes.Buffer
+		if err := run(context.Background(), Options{CurrentVersion: "1.15.0", Out: &out}, client, "linux", "amd64", target); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !strings.Contains(out.String(), "older than current") {
+			t.Fatalf("expected downgrade skip message, got %q", out.String())
+		}
+		got, _ := os.ReadFile(target)
+		if string(got) != "old" {
+			t.Fatalf("binary modified on skipped downgrade: %q", string(got))
+		}
+	})
+
+	t.Run("remote alpha gated by --alpha", func(t *testing.T) {
+		const ver = "1.15.0-alpha.11-SNAPSHOT-6afeff4"
+		client, cleanup := newPolicyServer(t, ver)
+		defer cleanup()
+
+		target := writeOld(t)
+		var out bytes.Buffer
+		if err := run(context.Background(), Options{CurrentVersion: "1.14.1", Out: &out}, client, "linux", "amd64", target); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !strings.Contains(out.String(), "--alpha") {
+			t.Fatalf("expected --alpha hint, got %q", out.String())
+		}
+		got, _ := os.ReadFile(target)
+		if string(got) != "old" {
+			t.Fatalf("binary should not be replaced without --alpha")
+		}
+
+		out.Reset()
+		if err := run(context.Background(), Options{CurrentVersion: "1.14.1", Alpha: true, Out: &out}, client, "linux", "amd64", target); err != nil {
+			t.Fatalf("unexpected error with --alpha: %v", err)
+		}
+		got, _ = os.ReadFile(target)
+		if string(got) != "binary-"+ver {
+			t.Fatalf("got %q, want %q", string(got), "binary-"+ver)
+		}
+	})
+
+	t.Run("remote beta gated by --beta or --alpha", func(t *testing.T) {
+		const ver = "1.15.0-beta.2-SNAPSHOT-6afeff4"
+		client, cleanup := newPolicyServer(t, ver)
+		defer cleanup()
+
+		target := writeOld(t)
+		var out bytes.Buffer
+		if err := run(context.Background(), Options{CurrentVersion: "1.14.1", Out: &out}, client, "linux", "amd64", target); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !strings.Contains(out.String(), "--beta") {
+			t.Fatalf("expected --beta hint, got %q", out.String())
+		}
+		got, _ := os.ReadFile(target)
+		if string(got) != "old" {
+			t.Fatalf("binary should not be replaced without --beta/--alpha")
+		}
+
+		for _, tc := range []struct {
+			name string
+			opts Options
+		}{
+			{name: "with --beta", opts: Options{CurrentVersion: "1.14.1", Beta: true}},
+			{name: "with --alpha", opts: Options{CurrentVersion: "1.14.1", Alpha: true}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				subTarget := writeOld(t)
+				var subOut bytes.Buffer
+				tc.opts.Out = &subOut
+				if err := run(context.Background(), tc.opts, client, "linux", "amd64", subTarget); err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				got, _ := os.ReadFile(subTarget)
+				if string(got) != "binary-"+ver {
+					t.Fatalf("got %q, want %q", string(got), "binary-"+ver)
+				}
+			})
+		}
+	})
+
+	t.Run("remote rc upgrades without extra flags", func(t *testing.T) {
+		const ver = "1.15.0-rc.1"
+		client, cleanup := newPolicyServer(t, ver)
+		defer cleanup()
+		target := writeOld(t)
+		var out bytes.Buffer
+		if err := run(context.Background(), Options{CurrentVersion: "1.14.1", Out: &out}, client, "linux", "amd64", target); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		got, _ := os.ReadFile(target)
+		if string(got) != "binary-"+ver {
+			t.Fatalf("got %q, want %q", string(got), "binary-"+ver)
+		}
+	})
+
+	t.Run("unparseable local version errors without -f and upgrades with -f", func(t *testing.T) {
+		const ver = "1.15.0"
+		client, cleanup := newPolicyServer(t, ver)
+		defer cleanup()
+
+		for _, localVer := range []string{"unknown", ""} {
+			target := writeOld(t)
+			var out bytes.Buffer
+			err := run(context.Background(), Options{CurrentVersion: localVer, Out: &out}, client, "linux", "amd64", target)
+			if err == nil || !strings.Contains(err.Error(), "--force") {
+				t.Fatalf("local=%q: expected invalid version error with --force hint, got %v", localVer, err)
+			}
+			got, _ := os.ReadFile(target)
+			if string(got) != "old" {
+				t.Fatalf("local=%q: binary should remain untouched", localVer)
+			}
+
+			out.Reset()
+			err = run(context.Background(), Options{CurrentVersion: localVer, Force: true, Out: &out}, client, "linux", "amd64", target)
+			if err != nil {
+				t.Fatalf("local=%q with --force: unexpected error: %v", localVer, err)
+			}
+			got, _ = os.ReadFile(target)
+			if string(got) != "binary-"+ver {
+				t.Fatalf("local=%q with --force: got %q, want %q", localVer, string(got), "binary-"+ver)
+			}
+		}
+	})
+}
