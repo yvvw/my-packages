@@ -189,3 +189,290 @@ proxies:
 		t.Fatalf("unexpected http options: %+v", httpOut)
 	}
 }
+
+func TestParseClash_HostsReplacementAndPreservation(t *testing.T) {
+	yamlContent := `
+hosts:
+  jn6259wd14.feishupkg.net: rm1864yp35.larkenterprise.net
+  ip-alias.example.com: 183.134.24.6
+  Trojan.Example.COM.: trojan-target.example.com
+  " vmess.example.com ":
+    - ""
+    - 123
+    - " vmess-target.example.com "
+    - ignored-second.example.com
+  empty-str.example.com: "   "
+  empty-list.example.com: []
+  null-val.example.com: null
+  num-val.example.com: 42
+  bool-val.example.com: true
+  map-val.example.com:
+    nested: value
+  " ": ignored.example.com
+  ".": ignored-dot.example.com
+  dot-target.example.com: "."
+proxies:
+  - name: ss-obfs
+    type: ss
+    server: jn6259wd14.feishupkg.net
+    port: 8388
+    cipher: aes-128-gcm
+    password: pw
+    plugin: obfs
+    plugin-opts:
+      mode: http
+      host: 193629f5712c.microsoft.com
+  - name: ss-ip
+    type: ss
+    server: ip-alias.example.com
+    port: 8388
+    cipher: aes-128-gcm
+    password: pw
+  - name: trojan-ws
+    type: trojan
+    server: trojan.example.com
+    port: 443
+    password: pw
+    sni: tsni.example.com
+    network: ws
+    ws-opts:
+      path: /ws
+      headers:
+        Host: ws-host.example.com
+  - name: vmess-h2
+    type: vmess
+    server: " VMESS.EXAMPLE.COM. "
+    port: 443
+    uuid: 11111111-1111-1111-1111-111111111111
+    tls: true
+    servername: vsni.example.com
+    network: h2
+    h2-opts:
+      path: /h2
+      host: [h2-host.example.com]
+  - name: unmatched
+    type: ss
+    server: unmatched.example.com
+    port: 8388
+    cipher: aes-128-gcm
+    password: pw
+  - name: ignored-empty
+    type: ss
+    server: empty-str.example.com
+    port: 8388
+    cipher: aes-128-gcm
+    password: pw
+  - name: ignored-list
+    type: ss
+    server: empty-list.example.com
+    port: 8388
+    cipher: aes-128-gcm
+    password: pw
+  - name: ignored-null
+    type: ss
+    server: null-val.example.com
+    port: 8388
+    cipher: aes-128-gcm
+    password: pw
+  - name: ignored-num
+    type: ss
+    server: num-val.example.com
+    port: 8388
+    cipher: aes-128-gcm
+    password: pw
+  - name: ignored-bool
+    type: ss
+    server: bool-val.example.com
+    port: 8388
+    cipher: aes-128-gcm
+    password: pw
+  - name: ignored-map
+    type: ss
+    server: map-val.example.com
+    port: 8388
+    cipher: aes-128-gcm
+    password: pw
+  - name: ignored-dot-target
+    type: ss
+    server: dot-target.example.com
+    port: 8388
+    cipher: aes-128-gcm
+    password: pw
+`
+
+	outbounds, err := parseClash(context.Background(), []byte(yamlContent))
+	if err != nil {
+		t.Fatalf("parseClash failed: %v", err)
+	}
+	if len(outbounds) != 12 {
+		t.Fatalf("got %d outbounds, want 12", len(outbounds))
+	}
+
+	ssObfs := outbounds[0].Options.(*option.ShadowsocksOutboundOptions)
+	if ssObfs.Server != "rm1864yp35.larkenterprise.net" {
+		t.Errorf("ss-obfs server = %q, want %q", ssObfs.Server, "rm1864yp35.larkenterprise.net")
+	}
+	if ssObfs.PluginOptions != "obfs=http;obfs-host=193629f5712c.microsoft.com" {
+		t.Errorf("ss-obfs plugin_opts = %q, want %q", ssObfs.PluginOptions, "obfs=http;obfs-host=193629f5712c.microsoft.com")
+	}
+
+	ssIP := outbounds[1].Options.(*option.ShadowsocksOutboundOptions)
+	if ssIP.Server != "183.134.24.6" {
+		t.Errorf("ss-ip server = %q, want %q", ssIP.Server, "183.134.24.6")
+	}
+
+	trojan := outbounds[2].Options.(*option.TrojanOutboundOptions)
+	if trojan.Server != "trojan-target.example.com" {
+		t.Errorf("trojan server = %q, want %q", trojan.Server, "trojan-target.example.com")
+	}
+	if trojan.TLS.ServerName != "tsni.example.com" {
+		t.Errorf("trojan sni = %q, want %q", trojan.TLS.ServerName, "tsni.example.com")
+	}
+	if got := trojan.Transport.WebsocketOptions.Headers["Host"]; len(got) != 1 || got[0] != "ws-host.example.com" {
+		t.Errorf("trojan ws Host header = %v, want [ws-host.example.com]", got)
+	}
+
+	vmess := outbounds[3].Options.(*option.VMessOutboundOptions)
+	if vmess.Server != "vmess-target.example.com" {
+		t.Errorf("vmess server = %q, want %q", vmess.Server, "vmess-target.example.com")
+	}
+	if vmess.TLS.ServerName != "vsni.example.com" {
+		t.Errorf("vmess server_name = %q, want %q", vmess.TLS.ServerName, "vsni.example.com")
+	}
+	if len(vmess.Transport.HTTPOptions.Host) != 1 || vmess.Transport.HTTPOptions.Host[0] != "h2-host.example.com" {
+		t.Errorf("vmess h2 host = %v, want [h2-host.example.com]", vmess.Transport.HTTPOptions.Host)
+	}
+
+	wantUnchanged := map[int]string{
+		4:  "unmatched.example.com",
+		5:  "empty-str.example.com",
+		6:  "empty-list.example.com",
+		7:  "null-val.example.com",
+		8:  "num-val.example.com",
+		9:  "bool-val.example.com",
+		10: "map-val.example.com",
+		11: "dot-target.example.com",
+	}
+	for idx, want := range wantUnchanged {
+		ss := outbounds[idx].Options.(*option.ShadowsocksOutboundOptions)
+		if ss.Server != want {
+			t.Errorf("%s server = %q, want unchanged %q", outbounds[idx].Tag, ss.Server, want)
+		}
+	}
+}
+
+func TestParseClash_NoHostsSectionNoOp(t *testing.T) {
+	yamlContent := `
+proxies:
+  - name: ss-plain
+    type: ss
+    server: jn6259wd14.feishupkg.net
+    port: 8388
+    cipher: aes-128-gcm
+    password: pw
+    plugin: obfs
+    plugin-opts:
+      mode: http
+      host: 193629f5712c.microsoft.com
+`
+	outbounds, err := parseClash(context.Background(), []byte(yamlContent))
+	if err != nil {
+		t.Fatalf("parseClash failed: %v", err)
+	}
+	if len(outbounds) != 1 {
+		t.Fatalf("got %d outbounds, want 1", len(outbounds))
+	}
+	ss := outbounds[0].Options.(*option.ShadowsocksOutboundOptions)
+	if ss.Server != "jn6259wd14.feishupkg.net" {
+		t.Errorf("server = %q, want unchanged %q", ss.Server, "jn6259wd14.feishupkg.net")
+	}
+	if ss.PluginOptions != "obfs=http;obfs-host=193629f5712c.microsoft.com" {
+		t.Errorf("plugin_opts = %q, want %q", ss.PluginOptions, "obfs=http;obfs-host=193629f5712c.microsoft.com")
+	}
+}
+
+func TestParseClash_HostsChainedAndCyclic(t *testing.T) {
+	yamlContent := `
+hosts:
+  chain-a.example.com: chain-b.example.com
+  CHAIN-B.EXAMPLE.COM.: chain-c.example.com
+  self.example.com: self.example.com
+  loop-a.example.com: loop-b.example.com
+  loop-b.example.com: loop-a.example.com
+  lolli-a.example.com: lolli-b.example.com
+  lolli-b.example.com: lolli-c.example.com
+  lolli-c.example.com: lolli-b.example.com
+proxies:
+  - name: chain
+    type: ss
+    server: chain-a.example.com
+    port: 8388
+    cipher: aes-128-gcm
+    password: pw
+  - name: self
+    type: ss
+    server: self.example.com
+    port: 8388
+    cipher: aes-128-gcm
+    password: pw
+  - name: loop2
+    type: ss
+    server: loop-a.example.com
+    port: 8388
+    cipher: aes-128-gcm
+    password: pw
+  - name: lollipop
+    type: ss
+    server: lolli-a.example.com
+    port: 8388
+    cipher: aes-128-gcm
+    password: pw
+`
+	outbounds, err := parseClash(context.Background(), []byte(yamlContent))
+	if err != nil {
+		t.Fatalf("parseClash failed: %v", err)
+	}
+	if len(outbounds) != 4 {
+		t.Fatalf("got %d outbounds, want 4", len(outbounds))
+	}
+
+	wants := []struct {
+		tag    string
+		server string
+	}{
+		{tag: "chain", server: "chain-c.example.com"},
+		{tag: "self", server: "self.example.com"},
+		{tag: "loop2", server: "loop-a.example.com"},
+		{tag: "lollipop", server: "lolli-a.example.com"},
+	}
+	for i, want := range wants {
+		ss := outbounds[i].Options.(*option.ShadowsocksOutboundOptions)
+		if ss.Server != want.server {
+			t.Errorf("%s server = %q, want %q", want.tag, ss.Server, want.server)
+		}
+	}
+}
+
+func TestParseClash_HostsHopLimit(t *testing.T) {
+	makeChain := func(hops int) clashHosts {
+		h := make(clashHosts, hops)
+		for i := range hops {
+			h[hopName(i)] = hopName(i + 1)
+		}
+		return h
+	}
+
+	exact := makeChain(maxClashHostHops)
+	if got, want := exact.resolve(hopName(0)), hopName(maxClashHostHops); got != want {
+		t.Errorf("chain of %d hops resolved to %q, want %q", maxClashHostHops, got, want)
+	}
+
+	over := makeChain(maxClashHostHops + 1)
+	if got, want := over.resolve(hopName(0)), hopName(0); got != want {
+		t.Errorf("chain of %d hops resolved to %q, want original %q", maxClashHostHops+1, got, want)
+	}
+}
+
+func hopName(i int) string {
+	return "h" + string(rune('a'+i)) + ".example.com"
+}

@@ -15,8 +15,13 @@ import (
 )
 
 type clashConfig struct {
-	Proxies []clashProxy `yaml:"proxies"`
+	Hosts   map[string]any `yaml:"hosts"`
+	Proxies []clashProxy   `yaml:"proxies"`
 }
+
+const maxClashHostHops = 16
+
+type clashHosts map[string]string
 
 type clashConverter func(p clashProxy) (outboundType string, options any, keep bool)
 
@@ -38,6 +43,8 @@ func parseClash(_ context.Context, content []byte) ([]option.Outbound, error) {
 		return nil, fmt.Errorf("parse clash config: %w", err)
 	}
 
+	hosts := parseClashHosts(cfg.Hosts)
+
 	var outbounds []option.Outbound
 	for _, proxy := range cfg.Proxies {
 		convert, ok := clashConverters[proxy.stringValue("type")]
@@ -47,6 +54,9 @@ func parseClash(_ context.Context, content []byte) ([]option.Outbound, error) {
 		outboundType, opts, keep := convert(proxy)
 		if !keep {
 			continue
+		}
+		if len(hosts) > 0 {
+			applyClashHosts(opts, hosts)
 		}
 		outbounds = append(outbounds, option.Outbound{
 			Type:    outboundType,
@@ -58,6 +68,100 @@ func parseClash(_ context.Context, content []byte) ([]option.Outbound, error) {
 		return nil, errors.New("no servers found")
 	}
 	return outbounds, nil
+}
+
+func parseClashHosts(raw map[string]any) clashHosts {
+	if len(raw) == 0 {
+		return nil
+	}
+	hosts := make(clashHosts, len(raw))
+	for rawKey, rawVal := range raw {
+		key := normalizeClashHostKey(rawKey)
+		if key == "" {
+			continue
+		}
+		target := firstHostTarget(rawVal)
+		if target == "" || normalizeClashHostKey(target) == "" {
+			continue
+		}
+		hosts[key] = target
+	}
+	if len(hosts) == 0 {
+		return nil
+	}
+	return hosts
+}
+
+func normalizeClashHostKey(s string) string {
+	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(s)), ".")
+}
+
+func firstHostTarget(value any) string {
+	switch v := value.(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case []string:
+		for _, item := range v {
+			if s := strings.TrimSpace(item); s != "" {
+				return s
+			}
+		}
+	case []any:
+		for _, item := range v {
+			if s, ok := item.(string); ok {
+				if trimmed := strings.TrimSpace(s); trimmed != "" {
+					return trimmed
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func (h clashHosts) resolve(server string) string {
+	if len(h) == 0 {
+		return server
+	}
+	key := normalizeClashHostKey(server)
+	if key == "" {
+		return server
+	}
+	next, ok := h[key]
+	if !ok {
+		return server
+	}
+
+	visited := map[string]struct{}{key: {}}
+	current := server
+	for range maxClashHostHops {
+		nextKey := normalizeClashHostKey(next)
+		if nextKey == "" {
+			return current
+		}
+		if _, seen := visited[nextKey]; seen {
+			return server
+		}
+		visited[nextKey] = struct{}{}
+		current = next
+		key = nextKey
+		next, ok = h[key]
+		if !ok {
+			return current
+		}
+	}
+	return server
+}
+
+func applyClashHosts(opts any, hosts clashHosts) {
+	wrapper, ok := opts.(option.ServerOptionsWrapper)
+	if !ok {
+		return
+	}
+	serverOpts := wrapper.TakeServerOptions()
+	if resolved := hosts.resolve(serverOpts.Server); resolved != serverOpts.Server {
+		serverOpts.Server = resolved
+		wrapper.ReplaceServerOptions(serverOpts)
+	}
 }
 
 func clashServerOptions(p clashProxy) option.ServerOptions {
